@@ -154,6 +154,15 @@ http('photo remains owner-only even when sharing is requested',async({upload,get
   assert.equal((await get('/songs/'+b.song.id+'/cover')).status,404)
 })
 
+http('a trusted local bookmark is private to that station and imports start unstarred',async({upload,root})=>{
+  const {files,song}=fixture()
+  const bundle=favorite=>pack({...files,'song.json':json({...song,favorite})})
+  assert.throws(()=>unpack(bundle('yes')))
+  const bytes=bundle(true)
+  assert.equal((await upload({bytes,...unpack(bytes)})).status,201)
+  assert.equal(JSON.parse(readFileSync(join(root,song.id,'song.json'))).favorite,false)
+})
+
 test('direct records carry the exact original request and no invented enhancement',()=>{
   const {files,song}=fixture()
   delete files['recipe.json']

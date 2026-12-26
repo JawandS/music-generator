@@ -121,10 +121,9 @@ export function createMix(random=Math.random) {
       const musical={prompt:info.prompt,id:song.id,choices:{...song.choices,...info.traits}}
       const legacy=answersFor(state,slot,genre)
       for(const {trait} of resolved(state,slot,genre)) delete legacy[trait]
-      // Keep the idle favorite shortcut. During playback a like is one
-      // explicit preference alongside the listener's other feedback.
-      const favorite=song.rating==='like' ? (current ? 4 : 22) : 0
-      entry.score=favorite+Math.max(-3,Math.min(3,fit))+
+      // A like matters most for the first pick. Stars are private bookmarks.
+      const like=song.rating==='like' ? (current ? 4 : 22) : 0
+      entry.score=like+Math.max(-3,Math.min(3,fit))+
         fitProfile(musical,info.tags,state,slot)+answerFit(musical,legacy)+evidence(state.songs?.[song.id],slot)+random()
       // An exact repeat of a dismissed sound gets more of a penalty than
       // another candidate sharing just its genre, e.g. two kinds of jazz.

@@ -130,6 +130,43 @@ http('private media, range playback, restart, ratings, selective publication and
   assert.equal((await get(base+'/audio')).status,200)
 })
 
+http('favorites persist independently of feedback, visibility, taste and guest reads',async t=>{
+  const {post,get,list,restart,dir}=await fixture(t,()=>assert.fail('Unexpected provider request'))
+  const id=randomUUID()
+  mkdirSync(join(dir,id))
+  const legacy={id,title:'Steel Bridge',prompt:'private brass',rating:'like',public:true,seconds:30,cost:100}
+  writeFileSync(join(dir,id,'song.json'),JSON.stringify(legacy))
+  writeFileSync(join(dir,id,'audio.mp3'),mp3(30))
+  const read=async()=> (await list())[0]
+  const star={id,favorite:true}
+  assert.equal((await read()).favorite,false)
+  const guest=async()=>(await get('/s/'+id,false)).text()
+  const before=await guest()
+  const taste=async()=> (await get('/taste')).json()
+  const profile=await taste()
+  assert.equal((await post('/favorite',star,false)).status,401)
+  assert.equal((await post('/favorite',{...star,id:randomUUID()})).status,404)
+  for (const favorite of [null,'yes',0,undefined]) assert.equal((await post('/favorite',{id,favorite})).status,400)
+  assert.deepEqual(await (await post('/favorite',{...star,rating:null,public:false})).json(),star)
+  assert.deepEqual(await taste(),profile)
+  assert.equal((await read()).rating,'like')
+  assert.equal(await guest(),before)
+  assert.doesNotMatch(before,/favorite|rating|private brass/i)
+  await restart()
+  assert.equal((await read()).favorite,true)
+  for (const rating of ['dislike',null,'like']) {
+    assert.equal((await post('/rate',{id,rating,favorite:false})).status,200)
+    assert.equal((await read()).favorite,true)
+  }
+  assert.equal((await post('/taste',{action:'reset',event:randomUUID()})).status,200)
+  assert.equal((await read()).favorite,true)
+  await Promise.all([post('/favorite',{id,favorite:false}),post('/rate',{id,rating:'dislike'}),post('/share',{id,public:false})])
+  await restart()
+  const saved=await read()
+  assert.deepEqual([saved.favorite,saved.rating,saved.public,saved.cost],[false,'dislike',false,100])
+  assert.equal((await get('/s/'+id,false)).status,404)
+})
+
 http('invalid durations stop early and legacy bypass flags still require a valid enhancement',async t=>{
   let used=30,refines=0,images=0
   const requests=[]

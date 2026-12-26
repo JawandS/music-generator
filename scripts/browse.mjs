@@ -66,7 +66,7 @@ async function run(width,colorScheme) {
       await shot('separate')
     }
     await tap('#filters')
-    await tap('#favorites')
+    await tap(before?'#favorites':'#likes')
     await page.selectOption('#genre','jazz')
     await page.selectOption('#mood','dreamy')
     await shot('filters')

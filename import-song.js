@@ -131,12 +131,13 @@ export function unpack(bytes) {
   }
   check(offset===bytes.length && files['song.json'] && files['generation.json'] && files['audio.mp3'])
   const song=parse(files['song.json']),audit=parse(files['generation.json'])
-  fields(song,'id title reusable lyrics createdAt choices submittedPrompt prompt refinedPrompt refineFailed enhance durationFallback seconds submittedAt cost estimated costPending public rating cover photoCover coverFailed costCandidate costChecks costCheckAt')
+  fields(song,'id title reusable lyrics createdAt choices submittedPrompt prompt refinedPrompt refineFailed enhance durationFallback seconds submittedAt cost estimated costPending public rating favorite cover photoCover coverFailed costCandidate costChecks costCheckAt')
   fields(audit,'version path prompt brief title explicitTitle photo choices decision mode seconds fallback instrumental parent edits slot hints legacyDefaults attempts music')
   const {id,title,seconds,prompt,refinedPrompt,lyrics}=song
   check(validId(id) && validTitle(title) && title===title.trim() && Number.isFinite(Date.parse(song.createdAt)))
   check(typeof prompt==='string' && prompt.length<=8000 && (refinedPrompt===null || typeof refinedPrompt==='string'))
   check(typeof song.public==='boolean' && typeof song.cover==='boolean' && [null,'like','dislike'].includes(song.rating))
+  check(song.favorite===undefined || typeof song.favorite==='boolean')
   check(song.cost===null || Number.isSafeInteger(song.cost) && song.cost>=0)
   check(Number.isInteger(seconds) && seconds>=3 && seconds<=600)
   checkAudio(files['audio.mp3'],seconds)
@@ -192,7 +193,7 @@ export function importSong(bundle,visible,root,store,ledger,claimed) {
     const write=(name,data)=>writeFileSync(join(staging,name),data,{mode:0o600,flag:'wx',flush:true})
     for (const [name,data] of Object.entries(files)) if (name!=='song.json') write(name,data)
     write('.import',digest)
-    write('song.json',JSON.stringify({...song,public:visible,costPending:false}))
+    write('song.json',JSON.stringify({...song,public:visible,favorite:false,costPending:false}))
     renameSync(staging,target)
   } catch (error) {
     rmSync(staging,{recursive:true,force:true})

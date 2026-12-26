@@ -108,7 +108,7 @@ strong svg { color:var(--rust); width:24px }
 #scrub { font-variant-numeric:tabular-nums; gap:12px }
 #seek { flex:1; min-width:0 }
 .identity { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between }
-#vote .votes { gap:0 }
+.votes { gap:0 }
 .songTools { display:flex }
 #songBody[data-playing] { overflow-wrap:anywhere }
 #songBody[data-playing] small { color:var(--muted); line-height:1.5 }
@@ -117,6 +117,10 @@ strong svg { color:var(--rust); width:24px }
 #vote { color:var(--muted) }
 
 .controls { position:relative; justify-content:center; gap:clamp(6px,calc(50% - 124px),24px) }
+.controls #favorite { position:absolute; left:0 }
+.favorite { position:relative; border-radius:50%; color:var(--muted) }
+.favorite svg { width:24px; height:24px }
+.favorite[aria-pressed=true] { color:light-dark(#845000,#ffd16c) }
 .controls #repeatOne { position:absolute; right:0 }
 #repeatOne { border-radius:50%; color:var(--muted) }
 #repeatOne svg { fill:none; width:24px; height:24px }
@@ -186,12 +190,15 @@ dialog {
 dialog[open] { display:flex; flex-direction:column }
 dialog::backdrop { background:#101b1999 }
 #grip { flex:none; position:relative; display:flex; align-items:center; justify-content:space-between; padding:12px var(--gutter); touch-action:none }
+#sheetError { flex:1; padding-inline:8px; text-align:center }
 
 #sheetBody { overflow:auto; overscroll-behavior:contain; padding:0 var(--gutter) 16px }
 #filterBody, #songBody { display:grid; gap:16px }
 #songBody:empty { display:none }
 #filterBody label:not(.remember) { display:grid; min-width:0; gap:4px; font-size:.88rem }
 #filterBody select { min-width:0; font-size:1rem }
+#filterBody .remember { justify-content:start; gap:12px }
+#filterBody .remember input { margin-left:auto }
 .summary { gap:12px }
 .summary > div:last-child { min-width:0 }
 
@@ -395,6 +402,7 @@ label:has([role=switch]) { min-height:48px; cursor:pointer; justify-content:spac
 #tools .search { gap:4px }
 #pickList .trackInfo { cursor:pointer }
 #pickList .trackInfo span { color:var(--muted); font-size:.82rem }
+#pickList .trackInfo [role=alert] { color:var(--rust) }
 #clearFilters[hidden] + #done { margin-left:auto }
 
 /* Composer */
@@ -474,12 +482,12 @@ label:has([role=switch]) { min-height:48px; cursor:pointer; justify-content:spac
 }
 
 .share { width:44px; position:relative; font-size:.78rem }
-.share[aria-busy=true]::after {
+:is(.share,.favorite)[aria-busy=true]::after {
   content:""; position:absolute; inset:4px; border-radius:50%;
   border:2px solid var(--rule); border-top-color:var(--ink); border-right-color:var(--ink);
 }
 @media(prefers-reduced-motion:no-preference) {
-  .share[aria-busy=true]::after { animation:spin 1s linear infinite }
+  :is(.share,.favorite)[aria-busy=true]::after { animation:spin 1s linear infinite }
 }
 .shareStatus {
   position:absolute; right:0; bottom:100%; padding:4px 8px; border-radius:8px;

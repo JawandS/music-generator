@@ -484,7 +484,7 @@ export function station(env = process.env, request = fetch, shutdown) {
       return fail(404,'Not found')
     }
     const listen = req.method === 'POST' ? /^\/s\/([^/]+)\/listen$/.exec(req.url.split('?')[0]) : null
-    if (req.method !== 'POST' || (!listen && !['/import', '/unlock', '/lock', '/jobs', '/match', '/transcribe', '/radio', '/song', '/share', '/rate', '/taste', '/suggest', '/refine'].includes(req.url))) return fail(404, 'Not found')
+    if (req.method !== 'POST' || (!listen && !['/import', '/unlock', '/lock', '/jobs', '/match', '/transcribe', '/radio', '/song', '/share', '/rate', '/favorite', '/taste', '/suggest', '/refine'].includes(req.url))) return fail(404, 'Not found')
     if (req.headers.origin !== origin) return fail(403, 'Same-origin requests only.')
     if (listen) {
       if (!validId(listen[1])) return fail(404, 'Not found')
@@ -642,14 +642,17 @@ export function station(env = process.env, request = fetch, shutdown) {
         return learning ? send(200,learning) : fail(400,'Invalid preference.')
       } catch { return fail(507,'Could not save preferences.') }
     }
-    if (req.url === '/share' || req.url === '/rate') {
-      const share = req.url === '/share'
-      if (share ? typeof body?.public !== 'boolean' : !['like','dislike',null].includes(body?.rating)) {
+    const field={'/share':'public','/rate':'rating','/favorite':'favorite'}[req.url]
+    if (field) {
+      const value=body?.[field]
+      if (field==='rating' ? !['like','dislike',null].includes(value) : typeof value!=='boolean') {
         return fail(400,'Invalid library update.')
       }
       try {
-        const song = store.update(body.id,share ? {public:body.public} : {rating:body.rating})
-        return song ? send(200,song) : fail(404,'Not found')
+        // Each action patches just one field on the latest saved recording.
+        const song = store.update(body.id,{[field]:value})
+        if (!song) return fail(404,'Not found')
+        return send(200,field==='favorite' ? {id:song.id,favorite:song.favorite} : song)
       } catch { return fail(507,'Could not save this change. Check Recent in Add to queue.') }
     }
     if (req.url === '/suggest') {

@@ -12,7 +12,7 @@ import { repeatOne, playbackLog, icon, setupViews, shortTitle } from './ui.js'
 import { fields, indexSong, matches, words } from './catalog.js'
 import { soundKey, createMix, enqueueManual, moveTrack } from './mix.js'
 import { playerArt } from './art.js'
-const views = setupViews()
+const views = setupViews(syncPicker)
 const $ = selector => document.querySelector(selector)
 
 // Draw a print of the sunset in concentric grooves.
@@ -225,6 +225,7 @@ function render() {
   lyrics.update(active)
   if ($('#songBody').dataset.playing && $('#songBody').dataset.playing!==active?.id) views.close()
   showVotes($('#vote'),active)
+  showFavorite($('#favorite'),active,$('#playerAlert'))
   sharing($('#visibility'),active)
   $('#vote').inert=$('#visibility').inert=Boolean(active?.streaming)
   if (sessionId) art.update(active)
@@ -973,6 +974,8 @@ function resetStation(keepJob=false) {
   $('#fallback').textContent = $('#queueStatus').textContent = ''
   changing.clear()
   sharingPending.clear()
+  favoriteWrites.clear()
+  favoriteFailures.clear()
   art.clear()
   lyrics.update(null)
   views.reset()
@@ -1236,10 +1239,72 @@ function showVotes(container,song) {
   for (const button of container.querySelectorAll('button')) {
     const selected=song.rating===button.value
     button.setAttribute('aria-pressed',String(selected))
-    button.title=button.value==='like' ? (selected ? 'Undo like and remove from favorites' : 'Like and save to favorites')
+    button.title=button.value==='like' ? (selected ? 'Undo like' : 'Like')
       : selected ? 'Undo dislike' : 'Dislike'
     button.setAttribute('aria-label',button.title+' · '+shortTitle(song))
   }
+}
+
+const favoriteWrites=new Map()
+const favoriteFailures=new Set()
+let favoriteVersion=0
+function showFavorite(button,song,alert) {
+  const id=song?.id
+  const selected=catalog.get(id)?.song.favorite===true
+  button.disabled=!catalog.has(id) || Boolean(song?.streaming)
+  button.setAttribute('aria-pressed',String(selected))
+  button.setAttribute('aria-label',song ? 'Favorite · '+shortTitle(song) : 'Favorite')
+  button.title=button.disabled ? 'Available after saving' : selected ? 'Remove from favorites' : 'Add to favorites'
+  if (favoriteWrites.has(id)) button.setAttribute('aria-busy','true')
+  else button.removeAttribute('aria-busy')
+  button.onclick=button.disabled ? null : ()=>toggleFavorite(id)
+  const message='Tap the star to retry.'
+  if (!alert.textContent && favoriteFailures.has(id)) alert.textContent=message
+  if (alert.textContent===message && !favoriteFailures.has(id)) alert.textContent=''
+}
+
+// Update both views and the filtered rows without touching playback or reranking.
+function displayFavorite(id,favorite,failed=false) {
+  // A write can finish after Back, while a different song is playing.
+  if (failed) favoriteFailures.add(id)
+  else favoriteFailures.delete(id)
+  const {song}=catalog.get(id)
+  if (song.favorite!==favorite) applySong({id,favorite})
+  else if ($('#songBody').dataset.song===id) showFavorite($('#detailFavorite'),song,$('#sheetError'))
+  if (active?.id===id) showFavorite($('#favorite'),active,$('#playerAlert'))
+}
+
+async function toggleFavorite(id) {
+  const song=catalog.get(id)?.song
+  if (!song || !sessionId) return
+  // Show each tap immediately. Serialize writes per recording so a slow reply
+  // cannot undo the last tap, even when it came from the other button.
+  const prior=favoriteWrites.get(id)
+  const change=prior || {saved:song.favorite===true}
+  change.target=!song.favorite
+  favoriteWrites.set(id,change)
+  displayFavorite(id,change.target)
+  if (prior) return
+  while (change.saved!==change.target) {
+    const target=change.target
+    let result
+    try {
+      result=await ownerRequest('/favorite',{id,favorite:target},AbortSignal.timeout(12000))
+    } catch { /* A lost reply may follow a successful save. */ }
+    if (favoriteWrites.get(id)!==change) return
+    if (result?.id!==id || result.favorite!==target) {
+      try {
+        const library=await ownerRequest('/library',undefined,AbortSignal.timeout(6000))
+        result=library?.songs.find(item=>item.id===id)
+      } catch { result=null }
+      if (favoriteWrites.get(id)!==change) return
+      if (result?.favorite!==target) break
+    }
+    change.saved=target
+  }
+  favoriteWrites.delete(id)
+  favoriteVersion++
+  displayFavorite(id,change.saved,change.saved!==change.target)
 }
 
 const changing = new Set()
@@ -1427,12 +1492,18 @@ function sharing(container,song) {
 
 const search = $('#pickSearch')
 let catalogError=false
-const selections = () => ({genre:$('#genre').value,mood:$('#mood').value,favorites:$('#favorites').checked})
+const switches={favorites:'Favorites',likes:'Likes'}
+const filterFields=[...fields,...Object.keys(switches)]
+const selections = () => Object.fromEntries(filterFields.map(field=>{
+  const control=$('#'+field)
+  return [field,switches[field] ? control.checked : control.value]
+}))
 
 function filterLibrary(rebuild=false) {
   const filters = selections()
   const query = search.value
-  const filtered = Boolean(query.trim() || filters.genre || filters.mood || filters.favorites)
+  const constrained=Object.values(filters).some(Boolean)
+  const filtered = Boolean(query.trim() || constrained)
   let count=0
   for (const {entry,index,song} of catalog.values()) {
     entry.hidden = song.available===false || !matches(index,query,filters)
@@ -1454,7 +1525,7 @@ function filterLibrary(rebuild=false) {
     }
     select.disabled = !options.size
   }
-  $('#clearFilters').hidden=!(filters.genre || filters.mood || filters.favorites)
+  $('#clearFilters').hidden=!constrained
   $('#resetFilters').hidden = !filtered || !!count
   $('#clearSearch').hidden = !query
   $('#filters').classList.toggle('active',!$('#clearFilters').hidden)
@@ -1465,16 +1536,16 @@ function filterLibrary(rebuild=false) {
   if (chips.dataset.key !== JSON.stringify(filters)) {
     chips.dataset.key = JSON.stringify(filters)
     chips.replaceChildren()
-    for (const field of [...fields,'favorites']) if (filters[field]) {
+    for (const field of filterFields) if (filters[field]) {
       const select=$('#'+field)
-      const label=field==='favorites' ? 'Favorites' : select.selectedOptions[0].textContent
+      const label=switches[field] || select.selectedOptions[0].textContent
       const chip=element('button',label)
       chip.setAttribute('aria-label','Remove '+field+' filter '+label)
       const x=element('span')
       icon(x,'close')
       chip.append(x)
       chip.onclick=()=>{
-        if (field==='favorites') select.checked=false
+        if (switches[field]) select.checked=false
         else select.value=''
         filterLibrary()
         $('#filters').focus()
@@ -1484,27 +1555,26 @@ function filterLibrary(rebuild=false) {
   }
 }
 
-search.oninput = $('#favorites').onchange = () => filterLibrary()
-for (const field of fields) $('#'+field).onchange = () => filterLibrary()
+search.oninput = () => filterLibrary()
+for (const field of filterFields) $('#'+field).onchange = () => filterLibrary()
 $('#clearSearch').onclick = () => {
   search.value = ''
   filterLibrary()
   search.focus({preventScroll:true})
 }
-$('#clearFilters').onclick=()=>{
-  $('#favorites').checked=false
+function clearFilters() {
+  for (const field of Object.keys(switches)) $('#'+field).checked=false
   for (const field of fields) $('#'+field).value=''
-  filterLibrary(true)
 }
+$('#clearFilters').onclick=()=>{ clearFilters(); filterLibrary(true) }
 $('#resetFilters').onclick = () => {
-  $('#favorites').checked=false
-  for (const field of fields) $('#'+field).value = ''
+  clearFilters()
   search.value = ''
   filterLibrary(true)
   search.focus({preventScroll:true})
 }
 function clearCatalog() {
-  $('#favorites').checked=false
+  clearFilters()
   catalog.clear()
   search.value = ''
   $('#chips').replaceChildren()
@@ -1726,7 +1796,8 @@ function details(song,tags) {
   if (body.dataset.song!==song.id) {
     body.dataset.song=song.id
     body.innerHTML='<div class="summary"><div id="detailArt"></div><div><h2 id="sheetHeading"></h2><p id="length"></p><p id="sound"></p></div></div>'+
-      '<div class="row"><div id="ratings"></div><div id="links"></div></div><p id="sheetError" role="alert"></p>'
+      '<div class="row"><div id="ratings"></div><button id="detailFavorite" class="favorite"></button><div id="links"></div></div>'
+    icon($('#detailFavorite'),'star')
     $('#sheetHeading').textContent=song.title
     $('#length').textContent=timeText(song.seconds)
     $('#sound').textContent=[tags.genre[0],...tags.mood.slice(0,2)].filter(Boolean).join(' · ')
@@ -1746,6 +1817,7 @@ function details(song,tags) {
   $('#cost').textContent=Number.isFinite(song.cost)
     ? (song.estimated ? 'Estimated ' : '')+number.format(song.cost)+' credits' : song.costPending ? 'Cost pending' : 'Cost unavailable'
   showVotes($('#ratings'),song)
+  showFavorite($('#detailFavorite'),song,$('#sheetError'))
   sharing($('#links'),song)
 }
 
@@ -1774,7 +1846,6 @@ function libraryEntry(song) {
   }
   const info=element('button','','trackInfo')
   info.append(element('b',shortTitle(song)),element('span','','sound'),element('small',timeText(song.seconds)))
-  info.setAttribute('aria-label','Song details for '+shortTitle(song))
   info.onclick=()=>{
     details(song,catalog.get(song.id).index.tags)
     views.open('song',info)
@@ -1790,7 +1861,7 @@ function applySong(update,batch=false) {
   if ($('#songBody').dataset.playing===update.id && active?.id===update.id && !$('#songBody .generation[open]')) playerDetails(active)
   const old=catalog.get(update.id)
   const song=Object.assign(old?.song || {},update)
-  const version=JSON.stringify([song.cover,song.coverPending,song.public,song.rating,song.cost,song.estimated,song.costPending,song.available])
+  const version=JSON.stringify([song.cover,song.coverPending,song.public,song.rating,song.favorite,song.cost,song.estimated,song.costPending,song.available])
   if (old?.entry.dataset.version===version && !old.entry.dataset.broken) return
   const index=indexSong(song)
   const entry=old?.entry || libraryEntry(song)
@@ -1805,7 +1876,12 @@ function applySong(update,batch=false) {
     playNow.querySelector('.thumb')?.remove()
     playNow.prepend(thumbnail(song))
   }
-  entry.querySelector('.sound').textContent=[index.tags.genre[0],index.tags.mood[0]].filter(Boolean).join(' · ')
+  const line=entry.querySelector('.sound')
+  const failed=favoriteFailures.has(song.id)
+  entry.querySelector('.trackInfo').setAttribute('aria-label','Song details for '+shortTitle(song)+(failed?' · Star failed':''))
+  if (failed) line.setAttribute('role','alert')
+  else line.removeAttribute('role')
+  line.textContent=failed ? 'Star failed' : [index.tags.genre[0],index.tags.mood[0]].filter(Boolean).join(' · ')
   if (!old) pickList.append(entry)
   if ($('#songBody').dataset.song===song.id) details(song,index.tags)
   if (!batch) {
@@ -1815,7 +1891,7 @@ function applySong(update,batch=false) {
 }
 
 async function refreshLibrary(attempt=0) {
-  const version = ++libraryVersion, sharingAtRead=visibilityVersion
+  const version = ++libraryVersion, sharingAtRead=visibilityVersion, favoritesAtRead=favoriteVersion
   clearTimeout(libraryTimer)
   $('#refresh').setAttribute('aria-busy','true')
   try {
@@ -1830,6 +1906,8 @@ async function refreshLibrary(attempt=0) {
     starterEpoch=result.learning?.epoch
     build.palette(guided(starters,taste.state,period()))
     for (const song of [...songs].reverse()) {
+      if (favoriteWrites.has(song.id) || (favoritesAtRead!==favoriteVersion && catalog.has(song.id))) delete song.favorite
+      else if (song.favorite!==catalog.get(song.id)?.song.favorite) favoriteFailures.delete(song.id)
       const pending=sharingPending.get(song.id)
       if (pending?.busy || (sharingAtRead!==visibilityVersion && catalog.has(song.id))) delete song.public
       else if (pending?.unknown && typeof song.public==='boolean') sharingPending.delete(song.id)
