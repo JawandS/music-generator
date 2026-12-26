@@ -424,7 +424,11 @@ export function station(env = process.env, request = fetch, shutdown) {
             const words=performanceWords(song.lyrics,song.seconds) || song.lyricDraft
             return words ? send(200,words) : fail(404,'Not found')
           }
-          if (link) return send(200,sharedPage(song),'text/html; charset=utf-8')
+          if (link) {
+            // Unknown Host headers must not redirect preview readers to another site.
+            const site = local || host === 'radio-preview.up.railway.app' ? origin : undefined
+            return send(200,sharedPage(song,site),'text/html; charset=utf-8')
+          }
           if (media[2] === 'cover' && (!song.cover || (song.photoCover && !session()))) return fail(404,'Not found')
           return store.stream(req,res,song,media[2])
         }

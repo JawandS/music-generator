@@ -228,15 +228,29 @@ export function titleFor(prompt,plan,songs) {
   return null
 }
 
-export function sharedPage(song) {
-  const title=shortTitle(song).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+export function sharedPage(song, origin='https://radio.jawand.dev') {
+  const title=shortTitle(song).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
   const base = '/songs/'+song.id
-  const sleeve = song.photoCover ? '/icon-512.png' : song.cover ? base+'/cover' : localSleeve(song.id)
+  const cover = song.cover && !song.photoCover ? base+'/cover' : null
+  const icon = '/icon-512.png'
+  const sleeve = cover || (song.photoCover ? icon : localSleeve(song.id))
+  // Link readers need a fetchable image, even when the page draws a local sleeve.
+  const image = origin+(cover || icon)
   return Buffer.from(`<!doctype html>
-<html lang="en"><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta property="og:title" content="${title}">
+<meta property="og:site_name" content="Jinx">
+<meta property="og:type" content="music.song">
+<meta property="og:url" content="${origin}/s/${song.id}">
+<meta property="og:image" content="${image}">
+<meta property="og:image:type" content="${cover ? 'image/jpeg' : 'image/png'}">
+<meta property="og:image:alt" content="${cover ? 'Cover art for '+title : 'Jinx'}">
+<meta name="twitter:card" content="${cover ? 'summary_large_image' : 'summary'}">
+<meta name="twitter:image" content="${image}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${title} · Jinx</title><link rel="stylesheet" href="/style.css">
-<body class="shared">
+</head><body class="shared">
 <canvas id="wave" data-shape="${motionProfile(song)}" width="1" height="1" aria-hidden="true"></canvas>
 <main>
 ${sleeve ? '<img src="'+sleeve+'" alt="">' : ''}

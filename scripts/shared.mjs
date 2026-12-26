@@ -64,6 +64,11 @@ async function run(width,colorScheme) {
   if (width===390 && colorScheme==='light') {
     const plain=await browser.newPage({javaScriptEnabled:false})
     await plain.goto(link)
+    assert.equal(await plain.getAttribute('head meta[property="og:title"]','content'),await plain.textContent('h1'))
+    assert.equal(await plain.getAttribute('head meta[property="og:url"]','content'),link)
+    const image=await plain.getAttribute('head meta[property="og:image"]','content')
+    assert.equal(image,base+'/songs/'+id+'/cover')
+    assert.deepEqual(await (await plain.request.get(image)).body(),art)
     await plain.click('audio',{position:{x:24,y:26}})
     await plain.waitForTimeout(700)
     assert(await plain.locator('audio').evaluate(a=>a.currentTime>.15))
@@ -76,12 +81,14 @@ async function run(width,colorScheme) {
     store.reserve(key,400000)
     await store.record({id:key,title:'Quiet Tides',public:true,seconds:20},bytes,photo?art:null)
     await page.goto(base+'/s/'+key)
+    assert.equal(await page.getAttribute('head meta[property="og:image"]','content'),base+'/icon-512.png')
     await page.tap('audio',{position:{x:23,y:26}})
     await page.waitForSelector('#wave[data-active]')
     await shot(photo?'photo':'missing')
     assert(!requests.includes('/songs/'+key+'/cover'))
   }
-  assert(!requests.some(path=>/^\/(session|library|taste|jobs|credits)/.test(path)))
+  // Distinguish private endpoints from public modules such as /taste.js.
+  assert.deepEqual(requests.filter(path=>/^\/(session|library|taste|jobs|credits|stats)(\/|$)/.test(path)),[])
   assert.deepEqual(errors,[])
   await page.close()
   console.log(width,colorScheme,'passed')
