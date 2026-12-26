@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { indexSong } from '../public/catalog.js'
 import { createMix, enqueueManual, moveTrack, soundKey } from '../public/mix.js'
 
-test('favorites start first, exclude dislikes, unavailable, removed, previous and current songs',()=>{
+test('likes start first, exclude dislikes, unavailable, removed, previous and current songs',()=>{
   const mix=createMix(()=>0)
   const catalog=new Map(['like',null,'dislike',null,null].map((rating,id)=>{
     const song={id:String(id),rating,prompt:id===4?'jazz':'folk',available:id!==3}
@@ -37,7 +37,20 @@ function catalogOf(...rows) {
   }))
 }
 
-test('continuity outranks an unrelated favorite even on discovery turns and changes with the listener',()=>{
+test('starring songs leaves idle and active picks and automatic queue anchors intact',()=>{
+  const catalog=catalogOf(['a','Bright jazz','like'],['b','Soft folk'],['c','Dark trap','dislike'],['d','Gentle folk'])
+  const rank=()=>[null,{id:'now',prompt:'folk'}].map(active=>createMix(()=>0).picks(catalog,[],active,{},2).map(s=>s.id))
+  const before=rank()
+  for (const entry of catalog.values()) {
+    const key=soundKey(entry.song)
+    entry.song.favorite=entry.song.rating!=='like'
+    entry.index=indexSong(entry.song)
+    assert.equal(soundKey(entry.song),key)
+  }
+  assert.deepEqual(rank(),before)
+})
+
+test('continuity outranks an unrelated like even on discovery turns and changes with the listener',()=>{
   const catalog=catalogOf(['current','Dark intense phonk'],['favorite','Soft acoustic folk','like'],
     ['close','Dark intense phonk'],['next','Dark phonk'],['outsider','Sunny jazz'])
   const mix=createMix(()=>0)

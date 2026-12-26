@@ -26,10 +26,13 @@ test('presentation hides only the generated suffix and retains the original titl
   assert.equal(shortTitle({title:'Side A · Blue Moon'}),'Side A · Blue Moon')
 })
 
-test('favorite results intersect query and genres without new metadata',()=>{
-  for(const rating of ['like','dislike',null]){
-    const song=indexSong({title:'Neon Shop',prompt:'Moody jazz with a brushed snare',rating})
-    assert.equal(matches(song,'snare',{genre:'jazz',mood:'moody',favorites:true}),rating==='like')
+test('bookmarks and likes filter independently and intersect search, genre and mood',()=>{
+  for(const rating of ['like','dislike',null]) for (const favorite of [undefined,false,true]){
+    const song=indexSong({title:'Neon Shop',prompt:'Moody jazz with a brushed snare',rating,favorite})
+    const filters={genre:'jazz',mood:'moody'}
+    assert.equal(matches(song,'snare',{...filters,favorites:true}),favorite===true)
+    assert.equal(matches(song,'snare',{...filters,likes:true}),rating==='like')
+    assert.equal(matches(song,'snare',{...filters,likes:true,favorites:true}),favorite===true && rating==='like')
     assert(!matches(song,'horn',{favorites:true}))
     assert(!matches(song,'',{genre:'disco',favorites:true}))
   }

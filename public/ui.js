@@ -16,6 +16,7 @@ const paths = {
   play:'M6 4l13 8-13 8z', pause:'M6 4h4v16H6zM14 4h4v16h-4z',
   repeatOne:'M3 11V9a4 4 0 0 1 4-4h13l-3-3m3 3-3 3M21 13v2a4 4 0 0 1-4 4H4l3 3m-3-3 3-3M10.5 10.5 12.5 9v6',
   skip:'M5 5l11 7-11 7zM19 5v14',
+  star:'M12 2.5 15 8.7 22 9.7 17 14.5 18.2 21.3 12 18.1 5.8 21.3 7 14.5 2 9.7 9 8.7Z',
   spark:'M10 4q1 9 8 9-7 1-8 9-1-8-8-9 7 0 8-9',
   more:'M12 5v.1M12 12v.1M12 19v.1',
   search:'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14m5 12 6 6',
@@ -36,7 +37,7 @@ export function icon(node,name) {
   node.innerHTML = '<svg data-shape="'+name+'" viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[name]+'"/></svg>'
 }
 export const shortTitle = song => song.title.replace(/ · [0-9A-F]{4}$/,'')
-export function setupViews() {
+export function setupViews(syncPicker) {
   const $ = id => document.getElementById(id)
   for (const node of document.querySelectorAll('[data-icon]')) icon(node,node.dataset.icon)
   $('suggest').querySelector('svg').insertAdjacentHTML('beforeend','<path d="M19 2v6m-3-3h6"/>')
@@ -109,6 +110,7 @@ export function setupViews() {
     $('close').focus({preventScroll:true})
   }
   function clearDetails() {
+    $('sheetError').textContent=''
     $('songBody').replaceChildren()
     delete $('songBody').dataset.song
     delete $('songBody').dataset.playing
@@ -131,8 +133,10 @@ export function setupViews() {
       const {focus,scroll}=pickerReturn
       pickerReturn=null
       showSheet('picker')
+      syncPicker()
       $('sheetBody').scrollTop=scroll
-      const target=focus?.getClientRects().length ? focus : $('pickSearch')
+      // Removing a bookmark can hide the originating row. Keep Back out of the keyboard.
+      const target=focus?.getClientRects().length ? focus : $('resetFilters').hidden ? $('filters') : $('resetFilters')
       target.focus({preventScroll:true})
       return
     }

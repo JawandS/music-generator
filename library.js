@@ -61,7 +61,7 @@ export function library(root) {
     const cover=Boolean(stat?.isFile() && (song.cover ||
       (!coverPending && !song.photoCover && recovered(id,file,stat))))
     const coverState=cover ? 'ready' : coverPending ? 'pending' : song.coverFailed || stat ? 'failed' : 'absent'
-    return {...song,motion:motionProfile(song),cover,coverPending,coverState,available:existsSync(path(id,'audio.mp3'))}
+    return {...song,favorite:song.favorite===true,motion:motionProfile(song),cover,coverPending,coverState,available:existsSync(path(id,'audio.mp3'))}
   }
 
   function save({motion,lyricDraft,coverPending,coverState,available,...song}) {

@@ -56,6 +56,7 @@
           <span id="total"></span>
         </div>
         <div class="controls">
+          <button id="favorite" class="favorite" data-icon="star" aria-label="Favorite" aria-pressed="false" disabled></button>
           <button id="previous" aria-label="Previous track" disabled data-icon="skip"></button>
           <button id="play" aria-label="Play" disabled data-icon="play"></button>
           <button id="skip" aria-label="Next track" disabled data-icon="skip"></button>
@@ -113,7 +114,7 @@
     <div id="profile"></div>
     <button id="forget" disabled>Reset listening preferences</button>
     <div id="confirmForget" hidden>
-      <p>Clear learned preferences and answers? Songs and ratings stay.</p>
+      <p>Clear learned preferences and answers? Songs, favorites and ratings stay.</p>
       <div class="row"><button id="keep">Cancel</button><button id="clearTaste">Reset</button></div>
     </div>
     <p id="tasteStatus" role="status"></p>
@@ -135,7 +136,7 @@
   <div class="row"><button id="cancelSignOut" autofocus>Cancel</button><button class="primary" id="confirmSignOut">Sign out</button></div>
 </dialog>
 <dialog id="sheet" aria-labelledby="sheetTitle">
-  <div id="grip"><h2 id="sheetTitle"></h2><button id="close" aria-label="Close" data-icon="close" autofocus></button></div>
+  <div id="grip"><h2 id="sheetTitle"></h2><p id="sheetError" role="alert"></p><button id="close" aria-label="Close" data-icon="close" autofocus></button></div>
   <div id="sheetBody">
     <div id="themeBody" hidden>
       <button value="system"><span data-icon="system"></span>System</button>
@@ -206,7 +207,8 @@
       <ul id="pickList"></ul>
     </div>
     <div id="filterBody" hidden>
-      <label class="remember">Favorites only<input id="favorites" type="checkbox" role="switch"></label>
+      <label class="remember"><span data-icon="star"></span>Favorites only<input id="favorites" type="checkbox" role="switch"></label>
+      <label class="remember"><span data-icon="thumb"></span>Liked songs only<input id="likes" type="checkbox" role="switch"></label>
       <label>Genre<select id="genre"></select></label>
       <label>Mood<select id="mood"></select></label>
       <div class="row"><button id="clearFilters">Clear</button><button class="primary" id="done">Done</button></div>
