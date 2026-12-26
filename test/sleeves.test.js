@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
+import {get} from 'node:http'
 import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -8,6 +9,46 @@ import jpeg from 'jpeg-js'
 import {library,sharedPage} from '../library.js'
 import {sleeve} from '../public/sleeve.js'
 import {playbackLog} from '../public/ui.js'
+import {station} from '../server.js'
+
+test('message previews use only an escaped public title and guest-safe artwork',()=>{
+  const id=randomUUID(), origin='https://radio.jawand.dev'
+  const song={id,public:true,title:'"Salt" & Sea · ABCD',prompt:'hidden request',rating:'dislike',cover:true}
+  const head=fields=>sharedPage({...song,...fields}).toString().split('</head>')[0]
+  const tags=head({})
+  assert.match(tags,/<meta property="og:title" content="&quot;Salt&quot; &amp; Sea">/)
+  assert.ok(tags.includes(`<meta property="og:url" content="${origin}/s/${id}">`))
+  assert.ok(tags.includes(`<meta property="og:image" content="${origin}/songs/${id}/cover">`))
+  assert.ok(tags.includes(`<meta name="twitter:image" content="${origin}/songs/${id}/cover">`))
+  assert.doesNotMatch(tags,/hidden request|dislike|ABCD|<body/)
+  for(const state of [{photoCover:true},{cover:false},{cover:false,coverPending:true}]) {
+    const fallback=head(state)
+    assert.ok(fallback.includes(`<meta property="og:image" content="${origin}/icon-512.png">`))
+    assert.doesNotMatch(fallback,/\/cover|data:image|photoCover/)
+  }
+})
+
+test('public preview URLs stay on the station and omit query strings', {skip:!process.env.CI}, async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'preview-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const id=randomUUID(), store=library(dir)
+  store.reserve(id,10000)
+  await store.record({id,title:'Salt Air',public:true},Buffer.from('audio'))
+  await store.illustrate(id,async()=>jpeg.encode({width:1,height:1,data:Buffer.alloc(4)}).data)
+  const server=station({RADIO_DATA_DIR:dir})
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>server.close())
+  const url='http://127.0.0.1:'+server.address().port+'/s/'+id+'?private-query'
+  for(const host of ['radio.jawand.dev','radio-preview.up.railway.app','other.example']) {
+    const headers={host,'x-forwarded-host':'other.example'}
+    const page=await new Promise((resolve,reject)=>get(url,{headers},resolve).on('error',reject))
+    const html=await new Response(page).text()
+    const origin='https://'+(host==='other.example'?'radio.jawand.dev':host)
+    assert.ok(html.includes(`content="${origin}/s/${id}"`))
+    assert.ok(html.includes(`content="${origin}/songs/${id}/cover"`))
+    assert.doesNotMatch(html,/other\.example|private-query/)
+  }
+})
 
 test('missing, failed and orphaned art survive restart without writing on read',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'sleeve-'))
