@@ -10,7 +10,7 @@ import { checkedIdea, maxDescription, readChoices, resolveText } from './choices
 import { builder, describe } from './build.js'
 import { repeatOne, playbackLog, icon, setupViews, shortTitle } from './ui.js'
 import { fields, indexSong, matches, words } from './catalog.js'
-import { soundKey, createMix, enqueueManual, moveTrack } from './mix.js'
+import { soundKey, createMix, enqueueManual, moveTrack, favoriteSet, canQueueFavorites } from './mix.js'
 import { playerArt } from './art.js'
 const views = setupViews(syncPicker)
 const $ = selector => document.querySelector(selector)
@@ -166,11 +166,82 @@ function queueStatus(track) {
 
 const mix=createMix()
 const autoQueue=$('#autoQueue')
+const queueFavorites=$('#queueFavorites')
+let undoQueue,autoPaused=false
 let idlePick
 try {autoQueue.checked=localStorage.getItem('autoQueue')!=='off'} catch {}
 autoQueue.onchange=()=>{
+  undoQueue=null
+  autoPaused=false
   try {localStorage.setItem('autoQueue',autoQueue.checked?'on':'off')} catch {}
   render()
+}
+
+// Undo only applies to this exact replacement. Never bring back consumed
+// songs, removed requests or an old order after another queue edit.
+function syncFavorites() {
+  if (undoQueue && (active!==undoQueue.current || queue.length!==undoQueue.after.length ||
+      queue.some((track,i)=>track!==undoQueue.after[i]))) undoQueue=null
+  queueFavorites.toggleAttribute('data-undo',!!undoQueue)
+  if (undoQueue) {
+    if (!queueFavorites.textContent) queueFavorites.textContent='Undo'
+    queueFavorites.setAttribute('aria-label','Undo queue replacement')
+    queueFavorites.title='Restore previous queue'
+    queueFavorites.disabled=false
+  } else {
+    icon(queueFavorites,'starList')
+    queueFavorites.setAttribute('aria-label','Queue favorites')
+    queueFavorites.disabled=!sessionId || catalogError || !canQueueFavorites(catalog,queue,active)
+    queueFavorites.title=catalogError ? 'Refresh saved songs first' :
+      queueFavorites.disabled ? 'No other playable favorites' : 'Replace saved picks with favorites'
+  }
+}
+// A shorter list can clamp scrollTop and move Play under a second tap.
+// Keep only the bottom space needed for the current viewport, then let
+// it disappear as the listener scrolls back up or the queue grows.
+const listen=$('#listen')
+let queueSpace=0
+function reserveSpace(px) {
+  queueSpace=px
+  listen.style.setProperty('--queue-space',px+'px')
+}
+function trimSpace() {
+  if (!queueSpace || !listen.clientHeight) return
+  const unused=Math.floor(listen.scrollHeight-listen.clientHeight-listen.scrollTop)
+  if (unused>0) reserveSpace(Math.max(0,queueSpace-unused))
+}
+listen.addEventListener('scroll',trimSpace)
+function keepQueuePosition(top) {
+  const offset=queueFavorites.getBoundingClientRect().top-top
+  if (Math.abs(offset)<1) return
+  const target=listen.scrollTop+offset
+  if (offset>0) reserveSpace(listen.clientHeight)
+  listen.scrollTop=target
+  trimSpace()
+}
+queueFavorites.onclick=()=>{
+  if (!sessionId) return
+  const top=queueFavorites.getBoundingClientRect().top
+  if (undoQueue) {
+    queue.splice(0,queue.length,...undoQueue.before)
+    autoQueue.checked=undoQueue.auto
+    autoPaused=undoQueue.paused
+    undoQueue=null
+    render()
+    return keepQueuePosition(top)
+  }
+  const after=favoriteSet(catalog,queue,active)
+  if (!after || catalogError) return
+  const start=!active && !generating && !pausedJob && !after[0].requestId && after[0].ready
+  const current=start ? after.shift() : active
+  undoQueue={before:queue.slice(),after,current,auto:autoQueue.checked,paused:autoPaused}
+  // Pause suggestions for this set only. The saved switch preference stays intact.
+  autoPaused ||= autoQueue.checked
+  autoQueue.checked=false
+  queue.splice(0,queue.length,...after)
+  if (start) advance(current)
+  else render()
+  keepQueuePosition(top)
 }
 $('#playSleeve').onclick=()=>{
   if (active) {
@@ -184,6 +255,10 @@ $('#playSleeve').onclick=()=>{
 
 let anchor
 function refill() {
+  if (!active && !queue.length && autoPaused) {
+    autoQueue.checked=true
+    autoPaused=false
+  }
   const nextAnchor=active && active.id+':'+soundKey(active)
   const changed=anchor!==nextAnchor
   anchor=nextAnchor
@@ -231,6 +306,7 @@ function render() {
   if (sessionId) art.update(active)
   updateMedia()
   $('#count').textContent = queue.length || ''
+  syncFavorites()
   const blocked=submissionBlocked()
   syncCreate()
   if ($('#repeat')) $('#repeat').disabled=blocked
@@ -272,6 +348,7 @@ function render() {
   })
   if (!$('#picker').hidden) syncPicker()
   syncProgress()
+  trimSpace()
   if (focusIndex >= 0 && (focus.disabled || document.activeElement !== focus)) {
     const row = focus.closest('li')
     const nearest = rows[Math.min(focusIndex,rows.length-1)]
@@ -976,6 +1053,10 @@ function resetStation(keepJob=false) {
   sharingPending.clear()
   favoriteWrites.clear()
   favoriteFailures.clear()
+  reserveSpace(0)
+  undoQueue=null
+  if (autoPaused) autoQueue.checked=true
+  autoPaused=false
   art.clear()
   lyrics.update(null)
   views.reset()
@@ -1038,6 +1119,11 @@ async function restore(initial) {
           savedDrafts.push(...view.savedDrafts)
           showDrafts()
           queue.push(...view.queue)
+          undoQueue=view.undoQueue
+          if (view.autoPaused) {
+            autoQueue.checked=false
+            autoPaused=true
+          }
           active = view.active
           if (active?.ready) audio.src = '/songs/' + active.id + '/audio'
           pausedJob = view.pending
@@ -1062,7 +1148,7 @@ async function restore(initial) {
     }
   }
   if (!initial) {
-    const view = {session:sessionId,savedDrafts:[...savedDrafts],draft:draft(),active,queue:[...queue],
+    const view = {session:sessionId,savedDrafts:[...savedDrafts],draft:draft(),active,queue:[...queue],autoPaused,undoQueue,
       pending:pausedJob || [active,...queue].find(item=>item?.pending)}
     resetStation(true)
     interruptedView = view
@@ -1272,6 +1358,7 @@ function displayFavorite(id,favorite,failed=false) {
   if (song.favorite!==favorite) applySong({id,favorite})
   else if ($('#songBody').dataset.song===id) showFavorite($('#detailFavorite'),song,$('#sheetError'))
   if (active?.id===id) showFavorite($('#favorite'),active,$('#playerAlert'))
+  syncFavorites()
 }
 
 async function toggleFavorite(id) {
@@ -1855,7 +1942,7 @@ function libraryEntry(song) {
 }
 
 function applySong(update,batch=false) {
-  for (const track of [active,...queue,...played]) {
+  for (const track of [active,...queue,...played,...(undoQueue?.before || [])]) {
     if (track?.id===update.id) Object.assign(track,update)
   }
   if ($('#songBody').dataset.playing===update.id && active?.id===update.id && !$('#songBody .generation[open]')) playerDetails(active)
@@ -1923,6 +2010,7 @@ async function refreshLibrary(attempt=0) {
   } catch {
     if (sessionId && version === libraryVersion) {
       catalogError=true
+      syncFavorites()
       filterLibrary()
       const delay=[1000,2500,5000,10000][attempt]
       if (!document.hidden && delay && $('#pickList [data-pending]')) {

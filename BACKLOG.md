@@ -1,10 +1,10 @@
 # Approved work
 
-## R122 · Favorite a song separately from liking it
+## R123 · Queue favorites in one tap
 
-From a playing or paused saved song, tap a star to save it privately. Tap again to remove it. Today a thumbs-up doubles as a bookmark. Keep the thumbs together for feedback and remove the copy tying them to Favorites. Follow PRODUCT.md and docs/ui-review.md.
+From Up next, replace the saved queue with all starred songs in one tap. Remove the need to open the browser, filter and add titles individually. Keep the browser and filters for individual picks. Follow PRODUCT.md and docs/ui-review.md.
 
-- Use the free space opposite Repeat on the owner player and the action row on a song opened from Add to queue. Match the icon weight, reserve the position and use an accessible 44px toggle with distinct outlined and filled states. Keep Play centered, long titles readable and playback uninterrupted. No new list-row buttons or modal.
-- Up next → Add to queue → Filters → Favorites only shows starred songs. Retain access to previous likes under a clearly named separate filter. Combine with search, genre, mood and sorting. Unstarring from a filtered song updates results and preserves Back and recovery for an empty list.
-- Store explicit favorites privately per recording across sessions and restarts. Existing likes stay likes. Start unstarred. Neither rating changes nor preference resets change stars. Starring never trains taste, changes ranking, moves the queue or affects sharing. Preserve unrelated state during concurrent edits.
-- Check both surfaces in both phone themes at 320 and 390px and on desktop. Exercise unrated, liked and disliked songs, undo, reload, quick taps, late responses on track switch or lock, failure and retry, and guest denial. Use isolated fixtures and intercepted live checks. Leave real favorites and ratings untouched. Get independent review and send the candidate for phone review before normal release.
+- Place an accessible list-and-star icon beside Add to queue on the owner player. Distinguish it from starring the current song. Keep the header aligned, 44px targets, counts and Auto queue usable at 320 and 390px. No new modal.
+- Replace upcoming manual and automatic saved picks with every playable favorite once, newest recordings first, regardless of filters or rating. Skip the current recording. Keep Auto queue from mixing in other songs during this set. Keep it easy to restore. Empty or unavailable favorites must leave the queue intact.
+- Preserve current song, position, pause, pending generation and recovery. When idle start the first pick, with a clear Play action if blocked. Repeated taps never duplicate or restart a track. Provide a compact way to undo a replacement without shifting the layout. No generation, ratings, dismissal signals or favorite edits.
+- Exercise long counts, zero, one and many stars, likes without stars, manual and automatic rows, pending jobs, removal, lock and guest isolation in both phone themes and desktop. Verify with fixtures and intercepted live data only. Leave real preferences untouched. Get independent review and send the candidate for phone review before release.

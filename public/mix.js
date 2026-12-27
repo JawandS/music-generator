@@ -3,6 +3,30 @@ import {fitProfile,resolved} from './profile.js'
 import { lyricBlock, vocalIntent } from './choices.js'
 import { fields, words, indexSong } from './catalog.js'
 
+// Requests belong to the generation worker. Keep their identity and order
+// through completion, including restored songs still waiting for Play.
+const isRequest=track=>track.requestId || track.pending || !track.ready
+function* favorites(catalog,requests,current) {
+  const reserved=new Set([current?.id,...requests.map(track=>track.id || track.requestId)])
+  for (const {song} of catalog.values()) {
+    if (song.favorite && song.available!==false && !reserved.has(song.id)) yield song
+  }
+}
+
+export function canQueueFavorites(catalog,queue,current) {
+  // Rendering only needs the first match. Sort and copy on an actual tap.
+  return !favorites(catalog,queue.filter(isRequest),current).next().done
+}
+
+export function favoriteSet(catalog,queue,current) {
+  const requests=queue.filter(isRequest)
+  const songs=[...favorites(catalog,requests,current)]
+  if (!songs.length) return null
+  const date=song=>Date.parse(song.createdAt) || 0
+  songs.sort((a,b)=>date(b)-date(a))
+  return requests.concat(songs.map(song=>({...song,ready:true,manual:true})))
+}
+
 export function enqueueManual(queue,track) {
   const duplicate=queue.findIndex(item=>item.auto && item.id===track.id)
   if (duplicate>=0) queue.splice(duplicate,1)
