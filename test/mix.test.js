@@ -1,7 +1,32 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { indexSong } from '../public/catalog.js'
-import { createMix, enqueueManual, moveTrack, soundKey } from '../public/mix.js'
+import { createMix, enqueueManual, moveTrack, soundKey, favoriteSet, canQueueFavorites } from '../public/mix.js'
+
+test('a favorites set replaces only saved picks, ignoring feedback, filters and prior positions',()=>{
+  const catalog=new Map(['current','older','liked','missing','newer','recovering','paid'].map((id,i)=>[
+    id,{song:{id,createdAt:new Date(i*1000).toISOString(),favorite:id!=='liked',available:id!=='missing',
+      rating:id==='liked'?'like':id==='newer'?'dislike':null},entry:{hidden:true}}
+  ]))
+  const active={id:'current'}
+  const auto={id:'older',ready:true,auto:true}
+  const pending={requestId:'recovering',pending:true}
+  const restored={id:'paid',requestId:'paid',restored:true,ready:true}
+  const manual={id:'liked',ready:true,manual:true}
+  const queue=[manual,pending,auto,restored]
+  assert(canQueueFavorites(catalog,queue,active))
+  const next=favoriteSet(catalog,queue,active)
+  assert.equal(next[0],pending)
+  assert.equal(next[1],restored)
+  assert.deepEqual(next.slice(2).map(t=>t.id),['newer','older'])
+  assert(next.slice(2).every(t=>t.ready && t.manual && !t.auto))
+  assert.deepEqual(favoriteSet(catalog,next,active),next)
+  assert.deepEqual(queue,[manual,pending,auto,restored])
+  assert.equal(catalog.get('newer').song.ready,undefined)
+  for (const id of ['newer','older']) catalog.get(id).song.favorite=false
+  assert.equal(canQueueFavorites(catalog,queue,active),false)
+  assert.equal(favoriteSet(catalog,queue,active),null)
+})
 
 test('likes start first, exclude dislikes, unavailable, removed, previous and current songs',()=>{
   const mix=createMix(()=>0)
